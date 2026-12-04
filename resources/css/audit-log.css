@@ -23,12 +23,29 @@
     border-color: rgb(var(--colors-primary-500)) !important;
 }
 
+/* An opaque tint: the shadows that fill the gaps overlap, and a translucent one shows darker seams there.
+   The --colors-* vars hold "r, g, b", so rgb(var(...) / a) is invalid and, being !important, cleared the colour. */
+.flatpickr-calendar {
+    --audit-log-in-range: color-mix(in srgb, rgb(var(--colors-primary-500)) 15%, #fff);
+}
+
+.dark .flatpickr-calendar {
+    --audit-log-in-range: color-mix(in srgb, rgb(var(--colors-primary-500)) 15%, rgb(var(--colors-gray-900)));
+}
+
 .flatpickr-day.inRange {
-    background: rgb(var(--colors-primary-500) / 0.15) !important;
+    background: var(--audit-log-in-range) !important;
     border-color: transparent !important;
     box-shadow:
-        -5px 0 0 rgb(var(--colors-primary-500) / 0.15),
-        5px 0 0 rgb(var(--colors-primary-500) / 0.15) !important;
+        -5px 0 0 var(--audit-log-in-range),
+        5px 0 0 var(--audit-log-in-range) !important;
+}
+
+/* A start and end day side by side are joined by the picker's own (red or blue) shadow. */
+.flatpickr-day.selected.startRange + .endRange:not(:nth-child(7n+1)),
+.flatpickr-day.startRange.startRange + .endRange:not(:nth-child(7n+1)),
+.flatpickr-day.endRange.startRange + .endRange:not(:nth-child(7n+1)) {
+    box-shadow: -10px 0 0 rgb(var(--colors-primary-500)) !important;
 }
 
 .flatpickr-day.today {
