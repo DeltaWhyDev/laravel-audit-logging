@@ -6,6 +6,8 @@ use DeltaWhyDev\AuditLog\Enums\AuditAction;
 use DeltaWhyDev\AuditLog\Models\AuditLog;
 use DeltaWhyDev\AuditLog\Services\Audit\AuditLogger;
 use DeltaWhyDev\AuditLog\Services\Audit\ResourceResolver;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Nova;
@@ -31,6 +33,9 @@ class ChangelogField extends Field
     protected bool $showPagination = true;
 
     protected bool $alwaysExpanded = false;
+
+    /** @var (Closure(mixed): array<string, array<int, int|string>>)|null */
+    protected ?Closure $relatedEntries = null;
 
     /**
      * Create a new field.
@@ -67,6 +72,17 @@ class ChangelogField extends Field
     /**
      * Set items per page
      */
+    /**
+     * Also list the entries of other entities that belong to this one (e.g. reports raised on it):
+     * the callback gets the resource and returns their ids per entity type.
+     */
+    public function withRelatedEntries(Closure $relatedEntries): self
+    {
+        $this->relatedEntries = $relatedEntries;
+
+        return $this;
+    }
+
     public function perPage(int $perPage): self
     {
         $this->perPage = $perPage;
@@ -125,15 +141,24 @@ class ChangelogField extends Field
         }
 
         // Load audit logs
-        $query = AuditLog::forEntity($this->entityType, $this->entityId)
+        $related = $this->relatedEntries ? array_filter(($this->relatedEntries)($resource)) : [];
+
+        $query = AuditLog::query()
+            ->where(function (Builder $query) use ($related): void {
+                $query->forEntity($this->entityType, $this->entityId);
+
+                foreach ($related as $entityType => $ids) {
+                    $query->orWhere(fn (Builder $query) => $query
+                        ->whereIn('entity_type', ResourceResolver::entityTypeCandidates($entityType))
+                        ->whereIn('entity_id', $ids));
+                }
+            })
             ->withoutHiddenOnlyUpdates()
             ->orderBy('created_at', 'desc')
             ->limit($this->perPage);
 
         $logs = $query->get()
-            ->map(function ($log) {
-                return $this->formatLog($log);
-            });
+            ->map(fn (AuditLog $log): array => $this->formatterFor($log)->formatLog($log));
 
         $this->value = $logs;
     }
@@ -147,6 +172,17 @@ class ChangelogField extends Field
     /**
      * Format log entry for display
      */
+    /**
+     * A related entry is named, linked and labelled as its own entity.
+     */
+    private function formatterFor(AuditLog $log): self
+    {
+        $isOwnEntry = (string) $log->entity_id === (string) $this->entityId
+            && in_array($log->entity_type, ResourceResolver::entityTypeCandidates((string) $this->entityType), true);
+
+        return $isOwnEntry ? $this : (clone $this)->forEntity($log->entity_type, $log->entity_id);
+    }
+
     public function formatLog(AuditLog $log): array
     {
         // Auto-set entity context if missing (crucial when used in AuditLog resource)
