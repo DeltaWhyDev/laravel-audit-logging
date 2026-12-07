@@ -678,6 +678,24 @@ class ChangelogField extends Field
     /**
      * Get human-readable display name for an entity
      */
+    /**
+     * A name field cast to an enum (e.g. a report title) is shown by its text.
+     */
+    private function enumText(mixed $value): mixed
+    {
+        if (! $value instanceof \UnitEnum) {
+            return $value;
+        }
+
+        foreach (['label', 'text'] as $method) {
+            if (method_exists($value, $method)) {
+                return $value->{$method}();
+            }
+        }
+
+        return $value instanceof \BackedEnum ? $value->value : $value->name;
+    }
+
     protected function getEntityDisplayName(string $entityType, string|int $entityId): string
     {
         try {
@@ -700,7 +718,7 @@ class ChangelogField extends Field
 
             foreach ($nameFields as $field) {
                 if (isset($entity->{$field}) && ! empty($entity->{$field})) {
-                    $value = $entity->{$field};
+                    $value = $this->enumText($entity->{$field});
                     // Truncate long names
                     if (strlen($value) > 30) {
                         $value = mb_strcut($value, 0, 27).'...';
