@@ -70,6 +70,32 @@ class AuditLog extends Model
     }
 
     /**
+     * Scope: Leave out updates that changed only fields hidden from the display (config audit-log.hidden_fields).
+     * Such an entry has nothing to show; it stays stored.
+     */
+    public function scopeWithoutHiddenOnlyUpdates(Builder $query): Builder
+    {
+        foreach (config('audit-log.hidden_fields', []) as $entityType => $hiddenFields) {
+            if (empty($hiddenFields)) {
+                continue;
+            }
+
+            $query->whereNot(function (Builder $hiddenOnly) use ($entityType, $hiddenFields) {
+                $hiddenOnly->whereIn('entity_type', ResourceResolver::entityTypeCandidates((string) $entityType))
+                    ->where('action', AuditAction::UPDATED->value)
+                    ->whereNotNull('attributes')
+                    ->whereRaw('JSON_LENGTH(`attributes`) > 0')
+                    ->whereRaw('IFNULL(JSON_CONTAINS(CAST(? AS JSON), JSON_KEYS(`attributes`)), 0) = 1', [json_encode(array_values($hiddenFields))])
+                    ->where(function (Builder $withoutRelations) {
+                        $withoutRelations->whereNull('relations')->orWhereRaw('JSON_LENGTH(`relations`) = 0');
+                    });
+            });
+        }
+
+        return $query;
+    }
+
+    /**
      * Scope: Filter by actor
      */
     public function scopeByActor(Builder $query, int $actorId): Builder

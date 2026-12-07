@@ -69,7 +69,8 @@ class AuditLog extends Resource
     public static function indexQuery(NovaRequest $request, $query)
     {
         // Rows with one timestamp have no order of their own: without the key MySQL deals some to two pages, others to none.
-        return $query->orderBy('created_at', 'desc')->orderBy('id', $request->get('orderByDirection') === 'asc' ? 'asc' : 'desc');
+        return $query->withoutHiddenOnlyUpdates()
+            ->orderBy('created_at', 'desc')->orderBy('id', $request->get('orderByDirection') === 'asc' ? 'asc' : 'desc');
     }
 
     /**
@@ -131,10 +132,14 @@ class AuditLog extends Resource
                 }
 
                 $labels = config('audit-log.field_labels', []);
+                $hiddenFields = ResourceResolver::hiddenFields((string) $this->entity_type);
                 $changedFields = [];
 
                 if (! empty($this->attributes)) {
                     foreach (array_keys($this->attributes) as $key) {
+                        if (in_array($key, $hiddenFields, true)) {
+                            continue;
+                        }
                         $changedFields[] = $labels[$key] ?? ucwords(str_replace('_', ' ', $key));
                     }
                 }

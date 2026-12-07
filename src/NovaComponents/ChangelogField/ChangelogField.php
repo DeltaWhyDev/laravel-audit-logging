@@ -126,6 +126,7 @@ class ChangelogField extends Field
 
         // Load audit logs
         $query = AuditLog::forEntity($this->entityType, $this->entityId)
+            ->withoutHiddenOnlyUpdates()
             ->orderBy('created_at', 'desc')
             ->limit($this->perPage);
 
@@ -286,12 +287,7 @@ class ChangelogField extends Field
             'attributes' => $attributes,
         ];
 
-        // Respect hidden_fields config for this model, keyed by either the morph alias
-        // or the FQCN (whichever form the record stored / the config uses).
-        $hiddenFields = [];
-        foreach (ResourceResolver::entityTypeCandidates((string) $this->entityType) as $candidate) {
-            $hiddenFields = array_merge($hiddenFields, config("audit-log.hidden_fields.{$candidate}", []));
-        }
+        $hiddenFields = ResourceResolver::hiddenFields((string) $this->entityType);
 
         foreach ($attributes as $field => $change) {
             // Reset per-iteration variables to prevent carry-over from previous field

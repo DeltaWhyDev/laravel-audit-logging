@@ -87,6 +87,22 @@ class ResourceResolver
     }
 
     /**
+     * Fields of an entity hidden from the audit log display (config audit-log.hidden_fields),
+     * keyed there by either the morph alias or the FQCN.
+     *
+     * @return array<int, string>
+     */
+    public static function hiddenFields(string $entityType): array
+    {
+        $hiddenFields = [];
+        foreach (self::entityTypeCandidates($entityType) as $candidate) {
+            $hiddenFields = array_merge($hiddenFields, config("audit-log.hidden_fields.{$candidate}", []));
+        }
+
+        return $hiddenFields;
+    }
+
+    /**
      * Get the configured User model class name.
      */
     public static function getUserModel(): string
