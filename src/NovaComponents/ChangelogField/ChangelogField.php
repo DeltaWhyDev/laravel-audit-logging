@@ -70,9 +70,6 @@ class ChangelogField extends Field
     }
 
     /**
-     * Set items per page
-     */
-    /**
      * Also list the entries of other entities that belong to this one (e.g. reports raised on it):
      * the callback gets the resource and returns their ids per entity type.
      */
@@ -83,6 +80,9 @@ class ChangelogField extends Field
         return $this;
     }
 
+    /**
+     * Set items per page
+     */
     public function perPage(int $perPage): self
     {
         $this->perPage = $perPage;
@@ -164,15 +164,6 @@ class ChangelogField extends Field
     }
 
     /**
-     * Format log entry for display
-     */
-    /**
-     * Format log entry for display
-     */
-    /**
-     * Format log entry for display
-     */
-    /**
      * A related entry is named, linked and labelled as its own entity.
      */
     private function formatterFor(AuditLog $log): self
@@ -183,6 +174,15 @@ class ChangelogField extends Field
         return $isOwnEntry ? $this : (clone $this)->forEntity($log->entity_type, $log->entity_id);
     }
 
+    /**
+     * Format log entry for display
+     */
+    /**
+     * Format log entry for display
+     */
+    /**
+     * Format log entry for display
+     */
     public function formatLog(AuditLog $log): array
     {
         // Auto-set entity context if missing (crucial when used in AuditLog resource)
