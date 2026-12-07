@@ -33,7 +33,7 @@ class PendingAudit
     /**
      * Register a change for a model
      */
-    public function registerChange(Model $model, AuditAction $action, array $attributes = [], array $relations = []): void
+    public function registerChange(Model $model, AuditAction $action, array $attributes = [], array $relations = [], array $metadata = []): void
     {
         $key = $this->getKey($model);
         $isNew = !isset($this->pending[$key]);
@@ -44,6 +44,7 @@ class PendingAudit
                 'action' => $action,
                 'attributes' => [],
                 'relations' => [],
+                'metadata' => [],
                 'transactionLevel' => DB::transactionLevel(),
             ];
         }
@@ -57,6 +58,9 @@ class PendingAudit
                  $this->pending[$key]['action'] = AuditAction::CREATED;
              }
         }
+
+        // Metadata of the writer that knows the context (e.g. the stage of a completion) is kept for the merged entry.
+        $this->pending[$key]['metadata'] = array_merge($this->pending[$key]['metadata'], $metadata);
 
         foreach ($attributes as $field => $change) {
             if (!isset($this->pending[$key]['attributes'][$field])) {
@@ -157,7 +161,11 @@ class PendingAudit
         $builder = AuditLogger::for($model)
             ->action($action)
             ->by(AuditLogger::resolveActor());
-            
+
+        if (!empty($data['metadata'])) {
+            $builder->metadata($data['metadata']);
+        }
+
         $this->writeLogViaBuilder($builder, $attributes, $relations);
     }
 
