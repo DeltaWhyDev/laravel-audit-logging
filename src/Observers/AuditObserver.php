@@ -213,6 +213,30 @@ class AuditObserver
      */
     protected function handlePivotEvent(Pivot $pivot, string $event): void
     {
+        // A pivot can name the models its row is logged on, and the relation item to log
+        // (e.g. a stage attachment logged on the real unit instead of on the stage's copy).
+        if (method_exists($pivot, 'auditPivotRelations')) {
+            foreach ($pivot->auditPivotRelations() as $entry) {
+                if (! $this->shouldAudit($entry['model'])) {
+                    continue;
+                }
+
+                PendingAudit::getInstance()->registerChange(
+                    $entry['model'],
+                    AuditAction::UPDATED,
+                    [],
+                    [
+                        $entry['relation'] => [
+                            'added' => $event === 'created' ? [$entry['item']] : [],
+                            'removed' => $event === 'deleted' ? [$entry['item']] : [],
+                        ],
+                    ],
+                );
+            }
+
+            return;
+        }
+
         $parents = [];
 
         // Resolve parent models from pivot _id columns, trying both camelCase and snake_case method names

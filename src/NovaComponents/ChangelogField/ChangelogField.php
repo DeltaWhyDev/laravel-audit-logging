@@ -179,7 +179,7 @@ class ChangelogField extends Field
             'entity_url' => $this->getNovaResourceUri($this->entityType, $this->entityId),
             'audit_log_resource_uri' => 'audit-logs', // Standard URI key for audit logs
             'timestamp' => $log->created_at->copy()->setTimezone(Nova::resolveUserTimezone(request()) ?? config('app.timezone'))->format('Y-m-d H:i:s'),
-            'attributes' => $this->formatAttributes($log->attributes ?? []),
+            'attributes' => array_merge($this->formatContext($log->metadata ?? []), $this->formatAttributes($log->attributes ?? [])),
             'relations' => $this->formatRelations($log->relations ?? []),
             'metadata' => $log->metadata ?? [],
         ];
@@ -396,6 +396,77 @@ class ChangelogField extends Field
     }
 
     /**
+     * Rows naming what an entry happened in (metadata.context: title => relation item, e.g. 'Stage' => the stage
+     * a change was applied by), each a link.
+     */
+    protected function formatContext(array $metadata): array
+    {
+        $rows = [];
+
+        foreach ($metadata['context'] ?? [] as $title => $context) {
+            $item = $this->formatRelationItem($context, null);
+            $name = e($item['name']);
+
+            $rows[] = [
+                'field' => 'context',
+                'label' => (string) $title,
+                'old' => null,
+                'new' => $item['url'] ? sprintf('<a href="%s" class="link-default">%s</a>', e($item['url']), $name) : $name,
+                'old_is_empty' => true,
+                'new_is_empty' => false,
+                'is_diff_row' => true,
+                'is_raw_html' => true,
+            ];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * One logged relation item as shown: its name (a fixed 'label' of the writer, else the live name) and link.
+     *
+     * @return array{id: mixed, name: string, url: string|null}
+     */
+    protected function formatRelationItem(mixed $item, ?string $modelClass): array
+    {
+        // $item could be string/int, or array ['id' => 1, 'name' => 'foo']
+        $id = is_array($item) ? ($item['id'] ?? null) : $item;
+        $loggedName = is_array($item) ? ($item['name'] ?? $id) : $item;
+        $fixedLabel = is_array($item) ? ($item['label'] ?? null) : null;
+
+        // The logged 'type' is authoritative: for pivot-driven relation logs the
+        // relation name resolves to the pivot class (e.g. outerPackingMaterials ->
+        // OuterPackingMaterial), whose table the related id does not exist in, so
+        // every item would render as "(deleted)".
+        $loggedType = is_array($item) ? ($item['type'] ?? null) : null;
+        $itemClass = is_string($loggedType) && class_exists($loggedType) ? $loggedType : $modelClass;
+
+        $name = $fixedLabel ?? $loggedName;
+        $url = null;
+
+        if ($itemClass && $id) {
+            $url = ResourceResolver::getNovaResourceUri($itemClass, $id);
+
+            // Prioritize actual live DB data over statically logged names if it exists;
+            // a record that is gone keeps its logged name, a soft-deleted one its marked live name
+            $liveName = ResourceResolver::getEntityDisplayName($itemClass, $id);
+            if ($fixedLabel !== null) {
+                $name = str_ends_with($liveName, ' (deleted)') ? $fixedLabel.' (deleted)' : $fixedLabel;
+            } elseif ($liveName === "#{$id} (deleted)") {
+                $name = $loggedName.' (deleted)';
+            } elseif ($liveName !== "#{$id}") {
+                $name = $liveName;
+            }
+        }
+
+        return [
+            'id' => $id,
+            'name' => (string) $name,
+            'url' => $url,
+        ];
+    }
+
+    /**
      * Format relations
      */
     protected function formatRelations(array $relations): array
@@ -405,40 +476,7 @@ class ChangelogField extends Field
         foreach ($relations as $relation => $changes) {
             $modelClass = ResourceResolver::guessRelatedModelClass($relation);
 
-            $formatItem = function ($item) use ($modelClass) {
-                // $item could be string/int, or array ['id' => 1, 'name' => 'foo']
-                $id = is_array($item) ? ($item['id'] ?? null) : $item;
-                $loggedName = is_array($item) ? ($item['name'] ?? $id) : $item;
-
-                // The logged 'type' is authoritative: for pivot-driven relation logs the
-                // relation name resolves to the pivot class (e.g. outerPackingMaterials ->
-                // OuterPackingMaterial), whose table the related id does not exist in, so
-                // every item would render as "(deleted)".
-                $loggedType = is_array($item) ? ($item['type'] ?? null) : null;
-                $itemClass = is_string($loggedType) && class_exists($loggedType) ? $loggedType : $modelClass;
-
-                $name = $loggedName;
-                $url = null;
-
-                if ($itemClass && $id) {
-                    $url = ResourceResolver::getNovaResourceUri($itemClass, $id);
-
-                    // Prioritize actual live DB data over statically logged names if it exists;
-                    // a record that is gone keeps its logged name, a soft-deleted one its marked live name
-                    $liveName = ResourceResolver::getEntityDisplayName($itemClass, $id);
-                    if ($liveName === "#{$id} (deleted)") {
-                        $name = $loggedName.' (deleted)';
-                    } elseif ($liveName !== "#{$id}") {
-                        $name = $liveName;
-                    }
-                }
-
-                return [
-                    'id' => $id,
-                    'name' => (string) $name,
-                    'url' => $url,
-                ];
-            };
+            $formatItem = fn ($item) => $this->formatRelationItem($item, $modelClass);
 
             $formatted[] = [
                 'relation' => $relation,

@@ -65,7 +65,8 @@ class AuditLog extends Model
      */
     public function scopeForEntity(Builder $query, string $entityType, int $entityId): Builder
     {
-        return $query->where('entity_type', $entityType)
+        // Records written before a model joined the entity_type_map keep its FQCN.
+        return $query->whereIn('entity_type', ResourceResolver::entityTypeCandidates($entityType))
             ->where('entity_id', $entityId);
     }
 
