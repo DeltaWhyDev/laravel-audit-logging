@@ -105,6 +105,18 @@ Relation::morphMap([
 
 > **Note:** `Relation::morphMap()` is global and affects all polymorphic columns in your application, not just audit logs. If you only want aliases in the audit log table, use Option A instead.
 
+### Entity Display Name
+An entity is named by the first filled field among common ones (`name`, `title`, `label`, `code`, `reference`, ...), and by its ID (`#18`) when it has none of them. Set the field for such a model in `display_fields`, keyed by the model class or its `entity_type_map` alias:
+
+```php
+// config/audit-log.php
+'display_fields' => [
+    \App\Models\Invoice::class => 'invoice_number',
+],
+```
+
+The configured field is tried first; when it is empty, the common fields are used. An accessor works as well as a column.
+
 ## Usage
 
 ### 1. Add Trait to Models
