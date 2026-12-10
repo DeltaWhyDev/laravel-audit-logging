@@ -103,6 +103,26 @@ class ResourceResolver
     }
 
     /**
+     * Fields to name an entity by, in order of preference: the one configured for its type
+     * (config audit-log.display_fields, keyed by either the alias or the FQCN), then the common ones.
+     *
+     * @param  array<int, string>  $commonFields
+     * @return array<int, string>
+     */
+    public static function nameFields(string $entityType, array $commonFields): array
+    {
+        $displayFields = config('audit-log.display_fields', []);
+
+        foreach (self::entityTypeCandidates($entityType) as $candidate) {
+            if (! empty($displayFields[$candidate])) {
+                return [$displayFields[$candidate], ...$commonFields];
+            }
+        }
+
+        return $commonFields;
+    }
+
+    /**
      * Get the configured User model class name.
      */
     public static function getUserModel(): string
@@ -191,8 +211,8 @@ class ResourceResolver
 
             $deletedMark = method_exists($entity, 'trashed') && $entity->trashed() ? ' (deleted)' : '';
 
-            // Try common name fields in order of preference
-            $nameFields = ['name', 'title', 'label', 'code', 'reference', 'ref', 'email', 'identifier', 'fullname', 'full_name', 'username'];
+            // Try the configured field, then common name fields in order of preference
+            $nameFields = self::nameFields($entityType, ['name', 'title', 'label', 'code', 'reference', 'ref', 'email', 'identifier', 'fullname', 'full_name', 'username']);
 
             foreach ($nameFields as $field) {
                 if (isset($entity->{$field}) && ! empty($entity->{$field})) {

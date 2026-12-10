@@ -713,8 +713,8 @@ class ChangelogField extends Field
 
             $deletedMark = method_exists($entity, 'trashed') && $entity->trashed() ? ' (deleted)' : '';
 
-            // Try common name fields in order of preference
-            $nameFields = ['name', 'title', 'label', 'code', 'reference', 'ref', 'email', 'identifier'];
+            // Try the configured field, then common name fields in order of preference
+            $nameFields = ResourceResolver::nameFields($entityType, ['name', 'title', 'label', 'code', 'reference', 'ref', 'email', 'identifier']);
 
             foreach ($nameFields as $field) {
                 if (isset($entity->{$field}) && ! empty($entity->{$field})) {

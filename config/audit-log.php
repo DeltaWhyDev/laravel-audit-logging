@@ -300,6 +300,22 @@ return [
         // \App\Models\Packaging\Packaging::class => 'packaging',
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Entity Display Fields
+    |--------------------------------------------------------------------------
+    |
+    | The field an entity is named by in the audit logs, per model class or
+    | entity_type_map alias. It is tried before the common name fields (name,
+    | title, label, code, ...); when it is empty, those are used as before.
+    |
+    */
+    'display_fields' => [
+        // Example:
+        // \App\Models\Invoice::class => 'invoice_number',
+        // 'invoice' => 'invoice_number',
+    ],
+
     'model_namespace' => 'App\\Models', // Default namespace for models
 
     'nova' => [
