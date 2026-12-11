@@ -166,7 +166,7 @@ class ChangelogField extends Field
                         ->whereIn('entity_id', $ids));
                 }
             })
-            ->withoutHiddenOnlyUpdates()
+            ->withoutHiddenOnlyUpdates(byId: false)
             ->orderBy('created_at', 'desc')
             ->limit($this->perPage);
 

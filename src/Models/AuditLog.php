@@ -75,10 +75,11 @@ class AuditLog extends Model
      * Scope: Leave out updates that changed only fields hidden from the display (config audit-log.hidden_fields).
      * Such an entry has nothing to show; it stays stored.
      *
-     * They are left out by id: a NOT (... JSON ...) condition made a count read every row with its JSON columns,
-     * while NOT IN over the materialised ids lets it read a narrow secondary index.
+     * By id (the default) for a query over many entities: a NOT (... JSON ...) condition made a count read every
+     * row with its JSON columns, while NOT IN over the materialised ids reads a narrow secondary index. A query
+     * already narrowed to a few entities (a change log) passes false and checks only its own rows.
      */
-    public function scopeWithoutHiddenOnlyUpdates(Builder $query): Builder
+    public function scopeWithoutHiddenOnlyUpdates(Builder $query, bool $byId = true): Builder
     {
         $hiddenOnlyUpdates = null;
 
@@ -87,16 +88,15 @@ class AuditLog extends Model
                 continue;
             }
 
-            $updates = static::query()->select('id')
-                ->whereIn('entity_type', ResourceResolver::entityTypeCandidates((string) $entityType))
-                ->where('action', AuditAction::UPDATED->value)
-                ->whereNotNull('attributes')
-                ->whereRaw('JSON_LENGTH(`attributes`) > 0')
-                ->whereRaw('IFNULL(JSON_CONTAINS(CAST(? AS JSON), JSON_KEYS(`attributes`)), 0) = 1', [json_encode(array_values($hiddenFields))])
-                ->where(function (Builder $withoutRelations) {
-                    $withoutRelations->whereNull('relations')->orWhereRaw('JSON_LENGTH(`relations`) = 0');
-                });
+            $isHiddenOnly = fn (Builder $hiddenOnly) => $this->whereHiddenOnlyUpdate($hiddenOnly, (string) $entityType, $hiddenFields);
 
+            if (! $byId) {
+                $query->whereNot($isHiddenOnly);
+
+                continue;
+            }
+
+            $updates = static::query()->select('id')->where($isHiddenOnly);
             $hiddenOnlyUpdates = $hiddenOnlyUpdates ? $hiddenOnlyUpdates->unionAll($updates) : $updates;
         }
 
@@ -105,6 +105,18 @@ class AuditLog extends Model
         }
 
         return $query;
+    }
+
+    private function whereHiddenOnlyUpdate(Builder $query, string $entityType, array $hiddenFields): Builder
+    {
+        return $query->whereIn('entity_type', ResourceResolver::entityTypeCandidates($entityType))
+            ->where('action', AuditAction::UPDATED->value)
+            ->whereNotNull('attributes')
+            ->whereRaw('JSON_LENGTH(`attributes`) > 0')
+            ->whereRaw('IFNULL(JSON_CONTAINS(CAST(? AS JSON), JSON_KEYS(`attributes`)), 0) = 1', [json_encode(array_values($hiddenFields))])
+            ->where(function (Builder $withoutRelations) {
+                $withoutRelations->whereNull('relations')->orWhereRaw('JSON_LENGTH(`relations`) = 0');
+            });
     }
 
     /**
