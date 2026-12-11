@@ -36,6 +36,22 @@ class PendingAudit
     public function registerChange(Model $model, AuditAction $action, array $attributes = [], array $relations = [], array $metadata = []): void
     {
         $key = $this->getKey($model);
+
+        // A record created and deleted before the flush keeps its Created entry with the values:
+        // it is written first, then the Deleted entry with the last values.
+        if ($action === AuditAction::DELETED && ($this->pending[$key]['action'] ?? null) === AuditAction::CREATED) {
+            $created = $this->pending[$key];
+            $this->pending[$key] = [
+                'model' => $model,
+                'action' => AuditAction::DELETED,
+                'attributes' => [],
+                'relations' => [],
+                'metadata' => [],
+                'transactionLevel' => $created['transactionLevel'],
+                'preceding' => $created,
+            ];
+        }
+
         $isNew = !isset($this->pending[$key]);
 
         if ($isNew) {
@@ -142,6 +158,18 @@ class PendingAudit
         $data = $this->pending[$key];
         unset($this->pending[$key]); // Clear ensuring we don't double log if called again
 
+        if (isset($data['preceding'])) {
+            $this->write($data['preceding']);
+        }
+
+        $this->write($data);
+    }
+
+    /**
+     * Write the audit log entry of one pending change
+     */
+    protected function write(array $data): void
+    {
         $model = $data['model'];
         $action = $data['action'];
         $attributes = $data['attributes'];
