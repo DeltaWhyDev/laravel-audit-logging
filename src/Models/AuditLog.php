@@ -8,6 +8,7 @@ use DeltaWhyDev\AuditLog\Services\Audit\ResourceResolver;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Prunable;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
 
 class AuditLog extends Model
@@ -73,24 +74,34 @@ class AuditLog extends Model
     /**
      * Scope: Leave out updates that changed only fields hidden from the display (config audit-log.hidden_fields).
      * Such an entry has nothing to show; it stays stored.
+     *
+     * They are left out by id: a NOT (... JSON ...) condition made a count read every row with its JSON columns,
+     * while NOT IN over the materialised ids lets it read a narrow secondary index.
      */
     public function scopeWithoutHiddenOnlyUpdates(Builder $query): Builder
     {
+        $hiddenOnlyUpdates = null;
+
         foreach (config('audit-log.hidden_fields', []) as $entityType => $hiddenFields) {
             if (empty($hiddenFields)) {
                 continue;
             }
 
-            $query->whereNot(function (Builder $hiddenOnly) use ($entityType, $hiddenFields) {
-                $hiddenOnly->whereIn('entity_type', ResourceResolver::entityTypeCandidates((string) $entityType))
-                    ->where('action', AuditAction::UPDATED->value)
-                    ->whereNotNull('attributes')
-                    ->whereRaw('JSON_LENGTH(`attributes`) > 0')
-                    ->whereRaw('IFNULL(JSON_CONTAINS(CAST(? AS JSON), JSON_KEYS(`attributes`)), 0) = 1', [json_encode(array_values($hiddenFields))])
-                    ->where(function (Builder $withoutRelations) {
-                        $withoutRelations->whereNull('relations')->orWhereRaw('JSON_LENGTH(`relations`) = 0');
-                    });
-            });
+            $updates = static::query()->select('id')
+                ->whereIn('entity_type', ResourceResolver::entityTypeCandidates((string) $entityType))
+                ->where('action', AuditAction::UPDATED->value)
+                ->whereNotNull('attributes')
+                ->whereRaw('JSON_LENGTH(`attributes`) > 0')
+                ->whereRaw('IFNULL(JSON_CONTAINS(CAST(? AS JSON), JSON_KEYS(`attributes`)), 0) = 1', [json_encode(array_values($hiddenFields))])
+                ->where(function (Builder $withoutRelations) {
+                    $withoutRelations->whereNull('relations')->orWhereRaw('JSON_LENGTH(`relations`) = 0');
+                });
+
+            $hiddenOnlyUpdates = $hiddenOnlyUpdates ? $hiddenOnlyUpdates->unionAll($updates) : $updates;
+        }
+
+        if ($hiddenOnlyUpdates !== null) {
+            $query->whereNotIn('id', fn (QueryBuilder $hidden) => $hidden->select('id')->fromSub($hiddenOnlyUpdates, 'hidden_updates'));
         }
 
         return $query;
