@@ -6,8 +6,10 @@ use DeltaWhyDev\AuditLog\Enums\AuditAction;
 use DeltaWhyDev\AuditLog\Models\AuditLog;
 use DeltaWhyDev\AuditLog\Services\Audit\AuditLogger;
 use DeltaWhyDev\AuditLog\Services\Audit\ResourceResolver;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Str;
 use Laravel\Nova\Fields\Field;
 use Laravel\Nova\Nova;
@@ -18,6 +20,8 @@ class ChangelogField extends Field
      * The field's component.
      */
     public $component = 'changelog-field';
+
+    private const CREATION_TOLERANCE_SECONDS = 60;
 
     /**
      * Field label configuration
@@ -143,9 +147,18 @@ class ChangelogField extends Field
         // Load audit logs
         $related = $this->relatedEntries ? array_filter(($this->relatedEntries)($resource)) : [];
 
+        $isOwnRecord = $resource instanceof Model
+            && (string) $resource->id === (string) $this->entityId
+            && $this->entityType === ResourceResolver::resolveEntityType($resource);
+        $createdAt = $isOwnRecord ? ($resource->created_at ?? null) : null;
+
         $query = AuditLog::query()
-            ->where(function (Builder $query) use ($related): void {
-                $query->forEntity($this->entityType, $this->entityId);
+            ->where(function (Builder $query) use ($related, $createdAt): void {
+                // An id can be given again once its record has left the table: an entry older than the record
+                // belongs to the earlier record. The tolerance keeps the entry written on creation.
+                $query->where(fn (Builder $query) => $query->forEntity($this->entityType, $this->entityId)
+                    ->when($createdAt instanceof CarbonInterface, fn (Builder $query) => $query
+                        ->where('created_at', '>=', $createdAt->copy()->subSeconds(self::CREATION_TOLERANCE_SECONDS))));
 
                 foreach ($related as $entityType => $ids) {
                     $query->orWhere(fn (Builder $query) => $query
