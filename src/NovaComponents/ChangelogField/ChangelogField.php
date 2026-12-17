@@ -168,6 +168,7 @@ class ChangelogField extends Field
             })
             ->withoutHiddenOnlyUpdates(byId: false)
             ->orderBy('created_at', 'desc')
+            ->orderBy('id', 'desc')
             ->limit($this->perPage);
 
         $logs = $query->get()
